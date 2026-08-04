@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRIPLE AGENT | Cyberpunk Social Deduction</title>
+  <meta name="description" content="A sleek cyberpunk social deduction party game. Create a room, assign secret roles, and vote to uncover the Double Agents." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cyber: { bg: '#060a13', card: '#0d1424', border: '#1a2744', cyan: '#00f0ff', pink: '#ff2d6f', purple: '#b537f2', green: '#00ff88', amber: '#ffb800' },
+          },
+          fontFamily: { display: ['Orbitron','sans-serif'], body: ['Rajdhani','sans-serif'], mono: ['Share Tech Mono','monospace'] },
+        }
+      }
+    }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Rajdhani', sans-serif; background: #060a13; color: #c8d6e5; min-height: 100dvh; overflow-x: hidden; }
+
+    /* ── Animated BG ─────────────────────────── */
+    #bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0,240,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,240,255,.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    #bg-glow {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(0,240,255,.08) 0%, transparent 70%),
+                  radial-gradient(ellipse 40% 50% at 80% 100%, rgba(255,45,111,.06) 0%, transparent 70%);
+    }
+
+    /* ── Screens ─────────────────────────────── */
+    .screen { display: none; flex-direction: column; align-items: center; width: 100%; min-height: 100dvh; padding: 1.5rem; position: relative; z-index: 1; }
+    .screen.active { display: flex; animation: fadeUp .45s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ── Card ─────────────────────────────────── */
+    .card {
+      background: linear-gradient(160deg, rgba(13,20,36,.92), rgba(10,14,23,.96));
+      border: 1px solid rgba(0,240,255,.12);
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 40px rgba(0,240,255,.04), inset 0 1px 0 rgba(255,255,255,.04);
+    }
+    .card-glow-cyan { box-shadow: 0 0 30px rgba(0,240,255,.1), 0 0 80px rgba(0,240,255,.04); border-color: rgba(0,240,255,.25); }
+    .card-glow-pink { box-shadow: 0 0 30px rgba(255,45,111,.12), 0 0 80px rgba(255,45,111,.04); border-color: rgba(255,45,111,.25); }
+    .card-glow-amber { box-shadow: 0 0 30px rgba(255,184,0,.12), 0 0 80px rgba(255,184,0,.04); border-color: rgba(255,184,0,.25); }
+    .card-glow-purple { box-shadow: 0 0 30px rgba(181,55,242,.12), 0 0 80px rgba(181,55,242,.04); border-color: rgba(181,55,242,.25); }
+
+    /* ── Buttons ──────────────────────────────── */
+    .btn {
+      font-family: 'Orbitron', sans-serif; font-weight: 600; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase;
+      padding: 14px 32px; border-radius: 12px; border: none; cursor: pointer; transition: all .25s ease;
+      position: relative; overflow: hidden;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-cyan {
+      background: linear-gradient(135deg, #00c6d4, #00f0ff);
+      color: #060a13; box-shadow: 0 0 20px rgba(0,240,255,.25), 0 4px 15px rgba(0,0,0,.3);
+    }
+    .btn-cyan:hover { box-shadow: 0 0 35px rgba(0,240,255,.4), 0 4px 20px rgba(0,0,0,.4); transform: translateY(-1px); }
+    .btn-pink {
+      background: linear-gradient(135deg, #d4003f, #ff2d6f);
+      color: #fff; box-shadow: 0 0 20px rgba(255,45,111,.25), 0 4px 15px rgba(0,0,0,.3);
+    }
+    .btn-pink:hover { box-shadow: 0 0 35px rgba(255,45,111,.4), 0 4px 20px rgba(0,0,0,.4); transform: translateY(-1px); }
+    .btn-ghost {
+      background: rgba(0,240,255,.06); border: 1px solid rgba(0,240,255,.2); color: #00f0ff;
+    }
+    .btn-ghost:hover { background: rgba(0,240,255,.12); border-color: rgba(0,240,255,.4); }
+    .btn:disabled { opacity: .35; cursor: not-allowed; transform: none !important; }
+
+    /* ── Inputs ───────────────────────────────── */
+    .input {
+      font-family: 'Share Tech Mono', monospace; font-size: 1.1rem;
+      background: rgba(0,240,255,.04); border: 1px solid rgba(0,240,255,.15); border-radius: 12px;
+      padding: 14px 18px; color: #e2e8f0; outline: none; transition: border-color .2s, box-shadow .2s; width: 100%;
+    }
+    .input:focus { border-color: rgba(0,240,255,.5); box-shadow: 0 0 15px rgba(0,240,255,.08); }
+    .input::placeholder { color: rgba(200,214,229,.3); }
+    .input-code { text-align: center; font-size: 1.8rem; letter-spacing: .5em; text-transform: uppercase; }
+
+    /* ── Highlight spans ─────────────────────── */
+    .hl.cyan { color: #00f0ff; font-weight: 700; }
+    .hl.pink { color: #ff2d6f; font-weight: 700; }
+    .hl.amber { color: #ffb800; font-weight: 700; }
+    .hl.green { color: #00ff88; font-weight: 700; }
+    .hl.purple { color: #b537f2; font-weight: 700; }
+
+    /* ── Title glow ──────────────────────────── */
+    .title-glow { text-shadow: 0 0 20px rgba(0,240,255,.35), 0 0 60px rgba(0,240,255,.12); }
+    .title-glow-pink { text-shadow: 0 0 20px rgba(255,45,111,.35), 0 0 60px rgba(255,45,111,.12); }
+
+    /* ── Player list ─────────────────────────── */
+    .player-item {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+      border-radius: 10px; background: rgba(0,240,255,.03); border: 1px solid rgba(0,240,255,.06);
+      transition: all .2s;
+    }
+    .player-item:hover { background: rgba(0,240,255,.06); border-color: rgba(0,240,255,.12); }
+    .player-badge {
+      width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: .75rem;
+      background: linear-gradient(135deg, rgba(0,240,255,.15), rgba(181,55,242,.15));
+      border: 1px solid rgba(0,240,255,.2); color: #00f0ff;
+    }
+    .host-tag {
+      font-family: 'Orbitron', sans-serif; font-size: .6rem; font-weight: 600; letter-spacing: .1em;
+      padding: 2px 8px; border-radius: 6px; background: rgba(255,184,0,.15); color: #ffb800; border: 1px solid rgba(255,184,0,.2);
+    }
+
+    /* ── Vote card ────────────────────────────── */
+    .vote-card {
+      padding: 16px 20px; border-radius: 12px; cursor: pointer; transition: all .25s;
+      background: rgba(0,240,255,.03); border: 2px solid rgba(0,240,255,.08);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .vote-card:hover { background: rgba(0,240,255,.08); border-color: rgba(0,240,255,.2); transform: translateY(-2px); }
+    .vote-card.selected { background: rgba(255,45,111,.1); border-color: rgba(255,45,111,.5); box-shadow: 0 0 20px rgba(255,45,111,.12); }
+    .vote-card.disabled { pointer-events: none; opacity: .4; }
+
+    /* ── Result row ───────────────────────────── */
+    .result-row {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.05);
+    }
+    .result-row.eliminated { background: rgba(255,45,111,.08); border-color: rgba(255,45,111,.2); }
+
+    /* ── Room code display ────────────────────── */
+    .room-code-display {
+      font-family: 'Orbitron', sans-serif; font-size: 2.8rem; font-weight: 800; letter-spacing: .4em;
+      color: #00f0ff; text-shadow: 0 0 25px rgba(0,240,255,.4), 0 0 60px rgba(0,240,255,.12);
+      cursor: pointer; transition: all .2s; user-select: all;
+    }
+    .room-code-display:hover { text-shadow: 0 0 35px rgba(0,240,255,.6), 0 0 80px rgba(0,240,255,.2); }
+
+    /* ── Divider ──────────────────────────────── */
+    .divider { height: 1px; width: 100%; background: linear-gradient(90deg, transparent, rgba(0,240,255,.15), transparent); margin: 1.5rem 0; }
+
+    /* ── Event card animation ─────────────────── */
+    @keyframes cardReveal {
+      0% { opacity: 0; transform: scale(.9) rotateX(10deg); }
+      100% { opacity: 1; transform: scale(1) rotateX(0); }
+    }
+    .card-reveal { animation: cardReveal .6s cubic-bezier(.16,1,.3,1); }
+
+    /* ── Pulse ring ───────────────────────────── */
+    @keyframes pulseRing {
+      0% { transform: scale(.8); opacity: .6; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+    .pulse-ring { animation: pulseRing 1.5s ease-out infinite; }
+
+    /* ── Toast ────────────────────────────────── */
+    #toast-container { position: fixed; top: 20px; right: 20px; z-index: 100; display: flex; flex-direction: column; gap: 8px; }
+    .toast {
+      font-family: 'Rajdhani', sans-serif; font-size: .95rem; font-weight: 500;
+      padding: 12px 20px; border-radius: 10px; color: #e2e8f0;
+      background: rgba(13,20,36,.95); border: 1px solid rgba(0,240,255,.2);
+      backdrop-filter: blur(10px); box-shadow: 0 4px 20px rgba(0,0,0,.4);
+      animation: toastIn .3s ease; max-width: 340px;
+    }
+    .toast.error { border-color: rgba(255,45,111,.4); }
+    .toast.info { border-color: rgba(0,240,255,.4); }
+    @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+    /* ── Scrollbar ────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,240,255,.15); border-radius: 3px; }
+
+    /* ── Logo SVG ─────────────────────────────── */
+    .logo-icon {
+      width: 80px; height: 80px; margin-bottom: 1rem;
+      filter: drop-shadow(0 0 20px rgba(0,240,255,.3));
+    }
+
+    /* ── Countdown ────────────────────────────── */
+    .countdown-ring {
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 3px solid rgba(0,240,255,.15); border-top-color: #00f0ff;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Responsive ───────────────────────────── */
+    @media (max-width: 480px) {
+      .room-code-display { font-size: 2rem; letter-spacing: .3em; }
+      .btn { padding: 12px 24px; font-size: .78rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-grid"></div>
+  <div id="bg-glow"></div>
+  <div id="toast-container"></div>
+
+  <div id="app">
+
+    <!-- ═══════ LANDING ═══════ -->
+    <div id="screen-landing" class="screen active">
+      <div class="flex flex-col items-center justify-center flex-1 w-full max-w-md mx-auto">
+        <!-- Logo -->
+        <svg class="logo-icon" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="50,8 92,30 92,70 50,92 8,70 8,30" stroke="#00f0ff" stroke-width="2" fill="rgba(0,240,255,.05)"/>
+          <polygon points="50,20 78,35 78,65 50,80 22,65 22,35" stroke="#00f0ff" stroke-width="1.2" fill="rgba(0,240,255,.03)" opacity=".6"/>
+          <circle cx="50" cy="50" r="12" stroke="#00f0ff" stroke-width="1.5" fill="rgba(0,240,255,.08)"/>
+          <circle cx="50" cy="50" r="4" fill="#00f0ff"/>
+          <line x1="50" y1="38" x2="50" y2="20" stroke="#00f0ff" stroke-width="1" opacity=".5"/>
+          <line x1="61" y1="56" x2="78" y2="65" stroke="#00f0ff" stroke-width="1" opacity=".5"/>
+          <line x1="39" y1="56" x2="22" y2="65" stroke="#00f0ff" stroke-width="1" opacity=".5"/>
+        </svg>
+
+        <h1 class="font-display text-4xl md:text-5xl font-black text-cyber-cyan title-glow tracking-wider mb-2">TRIPLE AGENT</h1>
+        <p class="font-body text-lg text-gray-400 mb-10 tracking-wide text-center">Social Deduction · Bluff · Betray</p>
+
+        <div class="card card-glow-cyan p-6 w-full mb-4">
+          <label class="font-display text-xs text-cyber-cyan tracking-widest mb-3 block opacity-70">YOUR CODENAME</label>
+          <input id="landing-name" class="input mb-4" placeholder="Enter agent codename..." maxlength="16" autocomplete="off" />
+          <button id="btn-create" class="btn btn-cyan w-full mb-3" onclick="createRoom()">Create Room</button>
+          <div class="divider"></div>
+          <label class="font-display text-xs text-gray-500 tracking-widest mb-3 block">JOIN EXISTING ROOM</label>
+          <input id="landing-code" class="input input-code mb-4" placeholder="CODE" maxlength="4" autocomplete="off" />
+          <button id="btn-join" class="btn btn-ghost w-full" onclick="joinRoom()">Join Room</button>
+        </div>
+
+        <p class="text-gray-600 text-sm mt-4 font-mono">v1.0 · 3-10 Players</p>
+      </div>
+    </div>
+
+    <!-- ═══════ LOBBY ═══════ -->
+    <div id="screen-lobby" class="screen">
+      <div class="flex flex-col items-center flex-1 w-full max-w-md mx-auto pt-8">
+        <p class="font-display text-xs text-gray-500 tracking-[.25em] mb-2">ROOM CODE</p>
+        <div id="lobby-code" class="room-code-display mb-1" onclick="copyCode()" title="Click to copy">----</div>
+        <p class="text-gray-600 text-xs mb-8 font-mono">tap to copy</p>
+
+        <div class="card card-glow-cyan p-5 w-full mb-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-display text-sm text-cyber-cyan tracking-widest">AGENTS IN FIELD</h2>
+            <span id="lobby-count" class="font-mono text-sm text-gray-500">0/10</span>
+          </div>
+          <div id="lobby-players" class="flex flex-col gap-2"></div>
+        </div>
+
+        <button id="btn-start" class="btn btn-cyan w-full max-w-md" onclick="startGame()" style="display:none;">
+          Launch Mission
+        </button>
+        <p id="lobby-wait" class="text-gray-500 text-sm font-mono mt-2 text-center">Waiting for the handler to start the mission…</p>
+
+        <div id="lobby-min-warning" class="mt-4 text-center text-cyber-amber text-sm font-mono opacity-70" style="display:none;">
+          ⚠ Minimum 3 agents required
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════ ROLE REVEAL ═══════ -->
+    <div id="screen-role" class="screen">
+      <div class="flex flex-col items-center justify-center flex-1 w-full max-w-md mx-auto">
+        <p class="font-display text-xs tracking-[.3em] text-gray-500 mb-6">CLASSIFIED ASSIGNMENT</p>
+
+        <div id="role-card" class="card p-8 w-full text-center card-reveal cursor-pointer" onclick="revealRole()">
+          <div id="role-hidden" class="flex flex-col items-center py-8">
+            <div class="text-5xl mb-4 opacity-60">🔒</div>
+            <p class="font-display text-lg text-gray-400 tracking-wider">TAP TO REVEAL</p>
+            <p class="text-gray-600 text-sm mt-2">Your eyes only, Agent.</p>
+          </div>
+          <div id="role-revealed" class="flex flex-col items-center py-4" style="display:none;">
+            <div id="role-icon" class="text-6xl mb-4"></div>
+            <p class="font-display text-xs tracking-[.2em] text-gray-500 mb-2">YOU ARE A</p>
+            <h2 id="role-title" class="font-display text-3xl font-black tracking-wider mb-3"></h2>
+            <p id="role-desc" class="text-gray-400 text-base leading-relaxed max-w-xs"></p>
+          </div>
+        </div>
+
+        <button id="btn-ack-role" class="btn btn-cyan w-full max-w-md mt-6" onclick="acknowledgeRole()" style="display:none;">
+          Acknowledged
+        </button>
+        <p id="role-ready-count" class="text-gray-600 text-sm font-mono mt-3"></p>
+      </div>
+    </div>
+
+    <!-- ═══════ EVENT / ROUND ═══════ -->
+    <div id="screen-event" class="screen">
+      <div class="flex flex-col items-center justify-center flex-1 w-full max-w-md mx-auto">
+        <div class="flex items-center gap-3 mb-2">
+          <div class="w-3 h-3 rounded-full bg-cyber-cyan animate-pulse"></div>
+          <p class="font-display text-xs tracking-[.3em] text-gray-500">INTELLIGENCE BRIEFING</p>
+        </div>
+        <h2 id="event-round-label" class="font-display text-2xl text-cyber-cyan title-glow tracking-wider mb-8">ROUND 1</h2>
+
+        <!-- Recipient view -->
+        <div id="event-recipient" class="w-full" style="display:none;">
+          <div id="event-card-inner" class="card card-glow-amber p-6 w-full card-reveal">
+            <div class="flex items-center gap-3 mb-4">
+              <span id="event-icon" class="text-3xl"></span>
+              <h3 id="event-title" class="font-display text-lg text-cyber-amber tracking-wider"></h3>
+            </div>
+            <div class="divider"></div>
+            <p id="event-description" class="text-gray-300 text-lg leading-relaxed mt-4"></p>
+          </div>
+        </div>
+
+        <!-- Non-recipient view -->
+        <div id="event-waiting" class="w-full" style="display:none;">
+          <div class="card p-8 w-full text-center">
+            <div class="flex justify-center mb-4"><div class="countdown-ring"></div></div>
+            <p id="event-waiting-text" class="text-gray-400 text-lg leading-relaxed"></p>
+            <p class="text-gray-600 text-sm mt-3 font-mono">Stand by for further orders…</p>
+          </div>
+        </div>
+
+        <!-- Bonus intel overlay -->
+        <div id="bonus-intel-box" class="card card-glow-purple p-4 w-full mt-4" style="display:none;">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="text-xl">🔮</span>
+            <span class="font-display text-xs tracking-widest text-cyber-purple">BONUS INTEL</span>
+          </div>
+          <p id="bonus-intel-text" class="text-gray-300 text-base leading-relaxed"></p>
+        </div>
+
+        <button id="btn-ack-event" class="btn btn-cyan w-full max-w-md mt-6" onclick="acknowledgeEvent()">Continue</button>
+        <p id="event-ready-count" class="text-gray-600 text-sm font-mono mt-3"></p>
+      </div>
+    </div>
+
+    <!-- ═══════ VOTING ═══════ -->
+    <div id="screen-voting" class="screen">
+      <div class="flex flex-col items-center flex-1 w-full max-w-md mx-auto pt-8">
+        <div class="flex items-center gap-3 mb-2">
+          <div class="w-3 h-3 rounded-full bg-cyber-pink animate-pulse"></div>
+          <p class="font-display text-xs tracking-[.3em] text-gray-500">FINAL OPERATION</p>
+        </div>
+        <h2 class="font-display text-3xl text-cyber-pink title-glow-pink tracking-wider mb-2">ELIMINATE</h2>
+        <p class="text-gray-500 text-sm mb-6 text-center font-mono">Select the agent you believe is a Double Agent</p>
+
+        <div id="vote-list" class="flex flex-col gap-3 w-full mb-6"></div>
+
+        <button id="btn-vote" class="btn btn-pink w-full" onclick="submitVote()" disabled>Confirm Elimination</button>
+        <p id="vote-progress" class="text-gray-600 text-sm font-mono mt-3"></p>
+        <p id="vote-submitted-msg" class="text-cyber-cyan text-sm font-mono mt-3" style="display:none;">Vote locked in. Awaiting other agents…</p>
+      </div>
+    </div>
+
+    <!-- ═══════ RESULTS ═══════ -->
+    <div id="screen-results" class="screen">
+      <div class="flex flex-col items-center flex-1 w-full max-w-md mx-auto pt-8">
+        <div id="results-header" class="text-center mb-6">
+          <p id="results-outcome-label" class="font-display text-xs tracking-[.3em] text-gray-500 mb-2"></p>
+          <h2 id="results-outcome" class="font-display text-3xl font-black tracking-wider mb-3"></h2>
+          <p id="results-eliminated-text" class="text-gray-400 text-base"></p>
+        </div>
+
+        <div class="card p-5 w-full mb-6">
+          <h3 class="font-display text-xs tracking-widest text-gray-500 mb-4">DECLASSIFIED DOSSIERS</h3>
+          <div id="results-players" class="flex flex-col gap-2"></div>
+        </div>
+
+        <button id="btn-play-again" class="btn btn-cyan w-full" onclick="playAgain()" style="display:none;">New Mission</button>
+        <p id="results-wait" class="text-gray-500 text-sm font-mono text-center mt-2" style="display:none;">Waiting for the handler to start a new mission…</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // ─── State ──────────────────────────────────────────────
+    const socket = io();
+    let myId = null;
+    let roomCode = null;
+    let isHost = false;
+    let myRole = null;
+    let selectedVote = null;
+    let roleRevealed = false;
+    let hasVoted = false;
+
+    socket.on('connect', () => { myId = socket.id; });
+
+    // ─── Helpers ────────────────────────────────────────────
+    function show(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      window.scrollTo(0, 0);
+    }
+
+    function toast(msg, type = 'info') {
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.innerHTML = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateX(20px)'; el.style.transition = 'all .3s'; }, 3000);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function copyCode() {
+      if (roomCode) {
+        navigator.clipboard.writeText(roomCode).then(() => toast('Room code copied!'));
+      }
+    }
+
+    function renderPlayerList(players, hostId, containerId) {
+      const c = document.getElementById(containerId);
+      c.innerHTML = '';
+      players.forEach((p, i) => {
+        const item = document.createElement('div');
+        item.className = 'player-item';
+        const isMe = p.id === myId;
+        item.innerHTML = `
+          <div class="player-badge">${String(i + 1).padStart(2, '0')}</div>
+          <span class="font-body text-lg flex-1 ${isMe ? 'text-cyber-cyan font-bold' : 'text-gray-300'}">${p.name}${isMe ? ' (you)' : ''}</span>
+          ${p.id === hostId ? '<span class="host-tag">HOST</span>' : ''}
+        `;
+        c.appendChild(item);
+      });
+    }
+
+    // ─── Landing Actions ────────────────────────────────────
+    function createRoom() {
+      const name = document.getElementById('landing-name').value.trim();
+      if (!name) return toast('Enter your codename first.', 'error');
+      socket.emit('create-room', name);
+    }
+
+    function joinRoom() {
+      const name = document.getElementById('landing-name').value.trim();
+      const code = document.getElementById('landing-code').value.trim().toUpperCase();
+      if (!name) return toast('Enter your codename first.', 'error');
+      if (!code || code.length < 4) return toast('Enter a valid 4-letter room code.', 'error');
+      socket.emit('join-room', { code, name });
+    }
+
+    // Handle Enter key on inputs
+    document.getElementById('landing-name').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { document.getElementById('landing-code').value ? joinRoom() : createRoom(); }
+    });
+    document.getElementById('landing-code').addEventListener('keydown', e => {
+      if (e.key === 'Enter') joinRoom();
+    });
+    // Auto-uppercase code input
+    document.getElementById('landing-code').addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+    });
+
+    // ─── Lobby Actions ──────────────────────────────────────
+    function startGame() { socket.emit('start-game'); }
+
+    function updateLobby(players, hostId) {
+      isHost = hostId === myId;
+      document.getElementById('lobby-count').textContent = `${players.length}/10`;
+      renderPlayerList(players, hostId, 'lobby-players');
+
+      const btnStart = document.getElementById('btn-start');
+      const waitMsg = document.getElementById('lobby-wait');
+      const minWarn = document.getElementById('lobby-min-warning');
+
+      if (isHost) {
+        btnStart.style.display = 'block';
+        waitMsg.style.display = 'none';
+        if (players.length < 3) {
+          btnStart.disabled = true;
+          minWarn.style.display = 'block';
+        } else {
+          btnStart.disabled = false;
+          minWarn.style.display = 'none';
+        }
+      } else {
+        btnStart.style.display = 'none';
+        waitMsg.style.display = 'block';
+        minWarn.style.display = 'none';
+      }
+    }
+
+    // ─── Role Actions ───────────────────────────────────────
+    function revealRole() {
+      if (roleRevealed) return;
+      roleRevealed = true;
+      document.getElementById('role-hidden').style.display = 'none';
+      const rev = document.getElementById('role-revealed');
+      rev.style.display = 'flex';
+
+      const card = document.getElementById('role-card');
+      const icon = document.getElementById('role-icon');
+      const title = document.getElementById('role-title');
+      const desc = document.getElementById('role-desc');
+
+      if (myRole === 'SERVICE') {
+        card.classList.add('card-glow-cyan');
+        icon.textContent = '🛡️';
+        title.textContent = 'SERVICE AGENT';
+        title.style.color = '#00f0ff';
+        desc.textContent = 'You serve the agency. Identify and eliminate the Double Agents to protect national security.';
+      } else {
+        card.classList.add('card-glow-pink');
+        icon.textContent = '🗡️';
+        title.textContent = 'DOUBLE AGENT';
+        title.style.color = '#ff2d6f';
+        desc.textContent = 'You work for the enemy. Blend in, deceive, and ensure a Service Agent gets eliminated instead.';
+      }
+
+      document.getElementById('btn-ack-role').style.display = 'block';
+    }
+
+    function acknowledgeRole() {
+      socket.emit('ready-for-round');
+      document.getElementById('btn-ack-role').disabled = true;
+      document.getElementById('btn-ack-role').textContent = 'Waiting for others…';
+    }
+
+    // ─── Event Actions ──────────────────────────────────────
+    function acknowledgeEvent() {
+      socket.emit('ready-for-round');
+      document.getElementById('btn-ack-event').disabled = true;
+      document.getElementById('btn-ack-event').textContent = 'Waiting for others…';
+    }
+
+    // ─── Vote Actions ───────────────────────────────────────
+    function selectVote(targetId) {
+      if (hasVoted) return;
+      selectedVote = targetId;
+      document.querySelectorAll('.vote-card').forEach(c => {
+        c.classList.toggle('selected', c.dataset.id === targetId);
+      });
+      document.getElementById('btn-vote').disabled = false;
+    }
+
+    function submitVote() {
+      if (!selectedVote || hasVoted) return;
+      hasVoted = true;
+      socket.emit('submit-vote', selectedVote);
+      document.getElementById('btn-vote').style.display = 'none';
+      document.getElementById('vote-submitted-msg').style.display = 'block';
+      document.querySelectorAll('.vote-card').forEach(c => c.classList.add('disabled'));
+    }
+
+    // ─── Play Again ─────────────────────────────────────────
+    function playAgain() { socket.emit('play-again'); }
+
+    // ═══════════════════════════════════════════════════════
+    // SOCKET EVENTS
+    // ═══════════════════════════════════════════════════════
+
+    socket.on('error-msg', msg => toast(msg, 'error'));
+
+    socket.on('room-created', data => {
+      roomCode = data.code;
+      isHost = true;
+      document.getElementById('lobby-code').textContent = roomCode;
+      updateLobby(data.players, data.hostId);
+      show('screen-lobby');
+      toast('Room created! Share the code with your agents.');
+    });
+
+    socket.on('room-joined', data => {
+      roomCode = data.code;
+      document.getElementById('lobby-code').textContent = roomCode;
+      updateLobby(data.players, data.hostId);
+      show('screen-lobby');
+    });
+
+    socket.on('lobby-update', data => {
+      updateLobby(data.players, data.hostId);
+    });
+
+    socket.on('player-left', data => {
+      toast(`${data.name} disconnected.`, 'error');
+    });
+
+    socket.on('game-started', data => {
+      myRole = data.role;
+      roleRevealed = false;
+      // Reset role card
+      document.getElementById('role-hidden').style.display = 'flex';
+      document.getElementById('role-revealed').style.display = 'none';
+      document.getElementById('role-card').className = 'card p-8 w-full text-center card-reveal cursor-pointer';
+      document.getElementById('btn-ack-role').style.display = 'none';
+      document.getElementById('btn-ack-role').disabled = false;
+      document.getElementById('btn-ack-role').textContent = 'Acknowledged';
+      document.getElementById('role-ready-count').textContent = '';
+      show('screen-role');
+    });
+
+    socket.on('ready-count', data => {
+      const txt = `${data.ready}/${data.total} agents ready`;
+      document.getElementById('role-ready-count').textContent = txt;
+      document.getElementById('event-ready-count').textContent = txt;
+    });
+
+    socket.on('event-card', data => {
+      document.getElementById('event-round-label').textContent = `ROUND ${data.round}`;
+      document.getElementById('bonus-intel-box').style.display = 'none';
+      document.getElementById('btn-ack-event').disabled = false;
+      document.getElementById('btn-ack-event').textContent = 'Continue';
+      document.getElementById('event-ready-count').textContent = '';
+
+      if (data.isRecipient) {
+        document.getElementById('event-recipient').style.display = 'block';
+        document.getElementById('event-waiting').style.display = 'none';
+        document.getElementById('event-icon').textContent = data.icon || '📄';
+        document.getElementById('event-title').textContent = data.title;
+        document.getElementById('event-description').innerHTML = data.description;
+
+        // Color the card border based on event type
+        const cardInner = document.getElementById('event-card-inner');
+        cardInner.className = 'card p-6 w-full card-reveal';
+        if (data.type === 'swap' || data.type === 'flip') cardInner.classList.add('card-glow-pink');
+        else if (data.type === 'intel') cardInner.classList.add('card-glow-cyan');
+        else if (data.type === 'expose') cardInner.classList.add('card-glow-purple');
+        else cardInner.classList.add('card-glow-amber');
+      } else {
+        document.getElementById('event-recipient').style.display = 'none';
+        document.getElementById('event-waiting').style.display = 'block';
+        document.getElementById('event-waiting-text').innerHTML =
+          `Agent <span class="hl cyan">${data.recipientName}</span> is receiving classified intel…`;
+      }
+
+      show('screen-event');
+    });
+
+    socket.on('bonus-intel', data => {
+      document.getElementById('bonus-intel-box').style.display = 'block';
+      document.getElementById('bonus-intel-text').innerHTML = data.message;
+    });
+
+    socket.on('voting-phase', data => {
+      selectedVote = null;
+      hasVoted = false;
+      const list = document.getElementById('vote-list');
+      list.innerHTML = '';
+
+      data.players.forEach(p => {
+        if (p.id === myId) return; // can't vote for yourself
+        const card = document.createElement('div');
+        card.className = 'vote-card';
+        card.dataset.id = p.id;
+        card.onclick = () => selectVote(p.id);
+        card.innerHTML = `
+          <div class="player-badge">${p.name.charAt(0).toUpperCase()}</div>
+          <span class="font-body text-lg text-gray-300">${p.name}</span>
+          <svg class="w-5 h-5 ml-auto text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+          </svg>
+        `;
+        list.appendChild(card);
+      });
+
+      document.getElementById('btn-vote').disabled = true;
+      document.getElementById('btn-vote').style.display = 'block';
+      document.getElementById('vote-submitted-msg').style.display = 'none';
+      document.getElementById('vote-progress').textContent = '0/' + data.players.length + ' votes cast';
+      show('screen-voting');
+    });
+
+    socket.on('vote-update', data => {
+      document.getElementById('vote-progress').textContent = `${data.totalVotes}/${data.totalPlayers} votes cast`;
+    });
+
+    socket.on('game-results', data => {
+      const header = document.getElementById('results-header');
+      const outcomeLabel = document.getElementById('results-outcome-label');
+      const outcome = document.getElementById('results-outcome');
+      const elimText = document.getElementById('results-eliminated-text');
+
+      // Am I on the winning team?
+      const myFinalRole = data.players.find(p => p.id === myId)?.role;
+      const iWon = myFinalRole === data.winner;
+
+      outcomeLabel.textContent = iWon ? 'MISSION COMPLETE' : 'MISSION FAILED';
+      outcomeLabel.className = 'font-display text-xs tracking-[.3em] mb-2 ' + (iWon ? 'text-cyber-green' : 'text-cyber-pink');
+
+      if (data.winner === 'SERVICE') {
+        outcome.textContent = 'SERVICE AGENTS WIN';
+        outcome.style.color = '#00f0ff';
+      } else {
+        outcome.textContent = 'DOUBLE AGENTS WIN';
+        outcome.style.color = '#ff2d6f';
+      }
+
+      const elimRole = data.eliminated.role === 'SERVICE' ? 'Service Agent' : 'Double Agent';
+      const elimClr = data.eliminated.role === 'SERVICE' ? '#00f0ff' : '#ff2d6f';
+      elimText.innerHTML = `<span style="color:${elimClr};font-weight:700;">${data.eliminated.name}</span> was eliminated — they were a <span style="color:${elimClr};font-weight:700;">${elimRole}</span>.`;
+
+      // Render all players
+      const container = document.getElementById('results-players');
+      container.innerHTML = '';
+      data.players.forEach(p => {
+        const row = document.createElement('div');
+        const isElim = p.id === data.eliminated.id;
+        row.className = 'result-row' + (isElim ? ' eliminated' : '');
+        const roleColor = p.role === 'SERVICE' ? '#00f0ff' : '#ff2d6f';
+        const roleLabel = p.role === 'SERVICE' ? 'Service' : 'Double';
+        const wasSwapped = p.role !== p.originalRole;
+        const isMe = p.id === myId;
+
+        row.innerHTML = `
+          <div class="player-badge" style="border-color:${roleColor}; color:${roleColor}">${p.name.charAt(0)}</div>
+          <div class="flex-1">
+            <span class="font-body text-base ${isMe ? 'text-cyber-cyan font-bold' : 'text-gray-300'}">${p.name}${isMe ? ' (you)' : ''}</span>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span class="font-mono text-xs" style="color:${roleColor}">${roleLabel} Agent</span>
+              ${wasSwapped ? '<span class="font-mono text-xs text-cyber-amber">⟳ swapped</span>' : ''}
+              ${isElim ? '<span class="font-mono text-xs text-cyber-pink">✕ eliminated</span>' : ''}
+            </div>
+          </div>
+          <span class="font-mono text-sm text-gray-500">${p.votes} vote${p.votes !== 1 ? 's' : ''}</span>
+        `;
+        container.appendChild(row);
+      });
+
+      // Show play again button for host
+      const btnAgain = document.getElementById('btn-play-again');
+      const waitAgain = document.getElementById('results-wait');
+      // Re-check host status from players list
+      if (isHost) {
+        btnAgain.style.display = 'block';
+        waitAgain.style.display = 'none';
+      } else {
+        btnAgain.style.display = 'none';
+        waitAgain.style.display = 'block';
+      }
+
+      show('screen-results');
+    });
+
+    socket.on('back-to-lobby', data => {
+      roomCode = roomCode; // keep existing code
+      document.getElementById('lobby-code').textContent = roomCode;
+      updateLobby(data.players, data.hostId);
+      show('screen-lobby');
+      toast('New mission ready. Waiting for agents…');
+    });
+  </script>
+</body>
+</html>
