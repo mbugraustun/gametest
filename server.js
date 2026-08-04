@@ -374,13 +374,16 @@ io.on('connection', (socket) => {
 });
 
 // ─── Start ────────────────────────────────────────────────────
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`\n  ╔══════════════════════════════════════╗`);
-  console.log(`  ║   TRIPLE AGENT — Server Online       ║`);
-  console.log(`  ║   http://localhost:${PORT}              ║`);
-  console.log(`  ╚══════════════════════════════════════╝\n`);
-});
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  server.listen(PORT, () => {
+    console.log(`\n  ╔══════════════════════════════════════╗`);
+    console.log(`  ║   TRIPLE AGENT — Server Online       ║`);
+    console.log(`  ║   http://localhost:${PORT}              ║`);
+    console.log(`  ╚══════════════════════════════════════╝\n`);
+  });
+}
 
-module.exports = server;
+module.exports = app;
+
 
